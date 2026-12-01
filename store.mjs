@@ -307,6 +307,14 @@ export class BridgeStore {
         const parent = this.get(question.reply_to);
         const final = question.root_id && question.message_id === `${question.root_id}:final`;
         if (question.body.current === false || (!final && parent?.attempt !== question.attempt)) throw new Error('source reply is no longer current');
+        if (question.kind === 'question' && !question.root_id && parent?.recipient === task.recipient
+            && (!task.thread_id || task.thread_id === parent.thread_id) && typeof task.goal === 'string' && task.goal.trim()) {
+          const receipt = this.listRuntime(parent.message_id).find(row => row.attempt === question.attempt);
+          if (receipt?.codex_ephemeral || receipt?.claude_ephemeral) {
+            task.thread_id = null;
+            task.goal = JSON.stringify({ original_goal: parent.body.goal, question: question.body.question, answer: task.goal });
+          }
+        }
         task.followup_key=key;
         task.followup_request_hash=hash;
       }

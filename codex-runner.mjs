@@ -14,7 +14,7 @@ import {normalizeUsage,callTracker} from './usage.mjs';
 import {wirePacket,verifyWire,responseSchema,contractInstructions} from './contracts.mjs';
 import { loadProfiles, resolveProfile, inspectRuntime, planRuntime, verifyRuntime, runtimeFlags, taskPacket, replyPacket } from './profiles.mjs';
 
-export const BRIDGE_VERSION = "0.3.0";
+export const BRIDGE_VERSION = "0.4.0";
 // Only flags made of these characters may pass through the Windows shell used for codex.cmd.
 const SHELL_SAFE_ARG = /^[\w.\-=:/]+$/;
 
@@ -284,6 +284,7 @@ function watchTurn(client, threadId) {
 export function createCodexConnector(claimed, options = {}) {
   const task = claimed.root_id ? { ...claimed.body, thread_id: claimed.thread_id } : claimed.body;
   const id = claimed.message_id;
+  const ephemeral = !task.thread_id && !claimed.root_id && !task.reply_to;
   let client;
   let watch;
   let prevTotal = null;
@@ -328,7 +329,10 @@ export function createCodexConnector(claimed, options = {}) {
     if (threadId) {
       await client.request("thread/resume", { threadId, ...params, excludeTurns: true });
     } else {
-      threadId = (await client.request("thread/start", { ...params, model: task.model ?? null })).thread.id;
+      const {thread} = await client.request("thread/start", { ...params, model: task.model ?? null, ...(ephemeral ? {ephemeral:true} : {}) });
+      if (ephemeral && thread.ephemeral !== true) throw new Error("Codex did not confirm an ephemeral Bridge session");
+      threadId = thread.id;
+      if (ephemeral) store.saveRuntime(id,{codex_ephemeral:true},claimed);
     }
     prevTotal = task.thread_id ? store.lastThreadTotal(threadId,'codex') : Object.fromEntries(USAGE_KEYS.map(k => [k, 0]));
     watch = watchTurn(client, threadId);
@@ -409,6 +413,7 @@ export function createCodexConnector(claimed, options = {}) {
       stopHookEvents?.();
     },
     settled({store}) {
+      if (ephemeral) return;
       return settleCodexReadState(store,claimed,completedReply,{...options,threadId,turnId,env:{...profile?.env,...options.env}});
     },
   };

@@ -72,7 +72,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (method === 'config/read') return send({id,result:{config:{...contextConfig,plugins,mcp_servers:artifactWriter?{artifact_writer:artifactWriter}:{}}}});
   if (method === 'plugin/installed') return send({id,result:{marketplaces:[]}});
   if (method === 'hooks/list') return send({id,result:{data:[{cwd:process.cwd(),errors:[],hooks:[{key:'writer',pluginId:'artifact-writer@local-artifact-tools',enabled:plugins['artifact-writer@local-artifact-tools'].enabled,currentHash:'sha256:test',trustStatus:'trusted'}]}]}});
-  if (method === "thread/start") return send({ id, result: { thread: { id: "thr-new" } } });
+  if (method === "thread/start") return send({ id, result: { thread: { id: "thr-new", ephemeral: params.ephemeral === true && process.env.FAKE_NO_EPHEMERAL !== "1" } } });
   if (method === "thread/resume") return send({ id, result: { thread: { id: params.threadId } } });
   if (method === "turn/start") {
     const line=params.input?.[0]?.text?.split('\n').find(line=>line.startsWith('CONTRACT_JSON:'));

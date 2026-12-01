@@ -20,6 +20,10 @@ import {claudeQuota} from './failures.mjs';
 import {prepareClaudeSessionArgs} from './claude-session.mjs';
 import {verifyCommunication,observePermissionDenial} from './communication.mjs';
 
+function isStandaloneTask(task) {
+  return !task.thread_id && !task.root_id && !task.chain && !task.reply_to && task.role !== 'review';
+}
+
 const TOOLS = ['Read', 'Grep', 'Glob', 'StructuredOutput'];
 const DEFAULT_COMMAND = path.join(os.homedir(), '.local', 'bin', 'claude.exe');
 
@@ -37,7 +41,8 @@ export function buildClaudeArgs(task, { args = [], sessionId = randomUUID(), add
     '--model',model,'--effort',effort,'--json-schema',JSON.stringify(responseSchema(RESULT_SCHEMA,task)),
     '--tools',task.sandbox==='workspace-write'?'default':'Read,Grep,Glob',
     '--permission-mode',task.sandbox==='workspace-write'?'auto':'dontAsk',
-    task.thread_id?'--resume':'--session-id',task.thread_id ?? sessionId],{bridgeOnly:task.sandbox==='read-only'});
+    task.thread_id?'--resume':'--session-id',task.thread_id ?? sessionId,
+    ...(isStandaloneTask(task)?['--no-session-persistence']:[])],{bridgeOnly:task.sandbox==='read-only'});
   // No --allowedTools: a bare Read rule allows any path. dontAsk keeps reads to cwd and --add-dir (measured 2026-10-30).
   return prepareClaudeSessionArgs([...args, '-p', '--output-format', 'stream-json', '--verbose', '--include-hook-events',
     '--model', model, '--effort', effort, '--json-schema', JSON.stringify(responseSchema(REVIEW_SCHEMA,task)),
@@ -97,7 +102,8 @@ function createDiff(task, target) {
 export function createClaudeConnector(claimed, options = {}) {
   let task = claimed.root_id ? { ...claimed.body, thread_id: claimed.thread_id } : claimed.body;
   if (task.role !== 'review') return createCliConnector(claimed,{...options,command:options.command ?? DEFAULT_COMMAND,
-    agent:'claude-code',buildArgs:buildClaudeArgs});
+    agent:'claude-code',buildArgs:buildClaudeArgs,
+    receipt:{...options.receipt,...(isStandaloneTask(task)?{claude_ephemeral:true}:{})}});
   const id = claimed.message_id;
   let proc, exited, stopped, tempDir, result, streamError, receipt, sessionId, inputHashes;
   let exitCode, spawnError, rejectInterrupted, stderr = '';

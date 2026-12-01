@@ -107,7 +107,7 @@ test("결과는 보낸 쪽에 구조화된 형태로 돌아오고 모델·추론
 
 test("질문은 blocked로 멈추고, 같은 대화를 이어 쓴 후속 작업의 사용량은 차이로 계산된다", async (t) => {
   const { store, runner, requests, task } = setup(t);
-  store.sendTask(task());
+  store.sendTask(task({thread_id:"thr-existing"}));
   await runCodexWorker(store, { once: true, ...runner({ FAKE_MODE: "question" }) });
   const asked = store.get("msg-1");
   assert.equal(asked.status, "blocked");
@@ -118,9 +118,25 @@ test("질문은 blocked로 멈추고, 같은 대화를 이어 쓴 후속 작업�
 
   store.sendTask(task({ message_id: "msg-2", reply_to: question.message_id, goal: "a.txt 기준", thread_id: question.body.thread_id }));
   await runCodexWorker(store, { once: true, ...runner({ FAKE_TOTAL_BASE: "1000" }) });
-  assert.ok(requests().some((r) => r.method === "thread/resume" && r.params.threadId === "thr-new"));
+  assert.equal(requests().filter((r) => r.method === "thread/resume" && r.params.threadId === "thr-existing").length, 2);
   assert.equal(store.get("msg-2").status, "ready");
   assert.equal(store.get("msg-2").usage.turn.inputTokens, 1000);
+});
+
+test("an answer to a temporary Codex session starts fresh with the prior question and answer", async (t) => {
+  const {store, runner, requests, task} = setup(t);
+  store.sendTask(task());
+  await runCodexWorker(store,{once:true,...runner({FAKE_MODE:"question"})});
+  const [question] = store.takeReplies("claude-code");
+  const followup = task({message_id:"msg-2",reply_to:question.message_id,goal:"Use a.txt",thread_id:question.body.thread_id});
+  const queued = store.sendTask(followup).message;
+  assert.equal(queued.body.thread_id,null);
+  assert.deepEqual(JSON.parse(queued.body.goal),
+    {original_goal:task().goal,question:question.body.question,answer:"Use a.txt"});
+  assert.equal(store.sendTask(followup).duplicate,true);
+  await runCodexWorker(store,{once:true,...runner()});
+  assert.equal(store.get("msg-2").status,"ready");
+  assert.equal(requests().filter(r=>r.method==="thread/resume").length,0);
 });
 
 test("수정 범위가 겹치는 작업은 앞 작업이 끝날 때까지 맡지 않는다", async (t) => {

@@ -45,6 +45,20 @@ test('all read-only worker roles use the same explicit empty MCP config; ordinar
  assert.equal(args[args.indexOf('--permission-mode')+1],'auto');
 });
 
+test('only standalone Claude workers disable native conversation persistence',()=>{
+ const sessionId='01234567-0123-4567-89ab-0123456789ab';
+ const task={sandbox:'read-only',write_files:[]};
+ const args=buildClaudeArgs(task,{sessionId});
+ assert.ok(args.includes('--no-session-persistence'));
+ assert.equal(args[args.indexOf('--session-id')+1],sessionId);
+ const resumed=buildClaudeArgs({...task,thread_id:sessionId});
+ assert.equal(resumed[resumed.indexOf('--resume')+1],sessionId);
+ assert.ok(!resumed.includes('--no-session-persistence'));
+ for(const continuation of [{root_id:'root'},{chain:{}},{reply_to:'question'},{role:'review'}]){
+  assert.ok(!buildClaudeArgs({...task,...continuation}).includes('--no-session-persistence'));
+ }
+});
+
 test('session launcher preserves native execution and reports exit and spawn failure',async t=>{
  let invocation,fail=false;
  t.mock.method(childProcess,'spawn',(command,args,options)=>{

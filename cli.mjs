@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from "node:util";
 
@@ -28,6 +29,7 @@ const USAGE = `사용법: agent-bridge <명령> [옵션]   (소스에서 실행:
   status [--task <task_id>]     작업 상태와 사용량을 본다
   usage --project <project_id>  프로젝트의 시도별 사용량을 합산한다 (미측정 항목 별도)
   record-usage <file.json>      별도 프로세스의 실제 사용량 증거를 중복 없이 기록한다
+  wait <message_id> --as <agent> [--timeout-ms n]  완료 회신을 기다리고, 기본 30분 후 대기 원인을 반환한다
   send-plan <file.json> [--workflow <외부 역할 JSON>]  단계 의존성이 있는 프로젝트를 큐에 넣는다
   contract-inspect <file.json> --repo <작업 폴더>  공통 계약과 선언된 원본·실행환경을 검증한다
   receive --as <agent>          ACK 전 결과·질문을 받는다 (--take-tasks: 나에게 온 작업도 맡는다)
@@ -99,6 +101,7 @@ const OPTIONS = {
   workers: { type: 'string' },
   base: { type: 'string' },
   worktree: { type: 'string' },
+  "timeout-ms": { type: "string" },
   "poll-ms": { type: "string" },
   "stale-ms": { type: "string" },
   help: { type: "boolean", short: "h" },
@@ -179,6 +182,52 @@ function taskView(row) {
   };
 }
 
+const COMPLETION_WAIT_MS = 30 * 60_000;
+
+async function waitForCompletion(store, id, sender, timeoutMs) {
+  if (!id || !AGENTS.includes(sender)) throw new Error('wait requires a message_id and --as <agent>');
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0) throw new Error('invalid --timeout-ms');
+  const deadline = performance.now() + timeoutMs;
+
+  for (;;) {
+    const task = store.get(id);
+    if (task?.kind !== 'task' || task.sender !== sender) throw new Error('task does not belong to the waiting sender');
+    // Review and rework steps belong to the original sender's wait on the root.
+    const chain = task.root_id === id ? store.getChain(id) : null;
+    const active = chain?.tasks.filter(step => !step.cancel_requested && step.status_reason !== 'superseded')
+      .filter(step => ['queued', 'working', 'blocked'].includes(step.status)).at(-1) ?? task;
+    const question = active.status === 'blocked' ? store.get(`${active.message_id}:attempt:${active.attempt}:question`) : null;
+    const result = !chain && ['ready', 'blocked'].includes(active.status)
+      ? store.get(`${id}:attempt:${active.attempt}:result`) : null;
+    const reply = chain?.final ?? question ?? result;
+    const visibleReply = reply?.recipient === sender && reply.body.current !== false ? reply : null;
+    const detail = { message_id: id, step_id: active.message_id, recipient: active.recipient, attempt: active.attempt,
+      status: active.status, reason: active.status_reason, heartbeat_at: active.heartbeat_at,
+      retry_at: active.not_before, cleanup_pending: !!active.cleanup_pending };
+
+    if (visibleReply?.delivered_at) return { event: 'acknowledged', ...detail };
+    if (visibleReply && store.dependencyReady(task)) return { event: 'completed', ...detail, reply: replyView(visibleReply) };
+    if (chain?.final || visibleReply || ['blocked', 'cancelled'].includes(active.status) || (!chain && active.status === 'ready')) {
+      return { event: 'attention', ...detail, failure: classifyFailure(active.status, active.status_reason) ?? undefined,
+        ...(visibleReply && { reply: replyView(visibleReply) }) };
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      let diagnosis = 'awaiting_worker';
+      if (active.cleanup_pending) diagnosis = 'process_stop_unconfirmed';
+      else if (active.cancel_requested) diagnosis = 'cancellation_pending';
+      else if (active.not_before) diagnosis = 'waiting_for_retry';
+      else if (active.status === 'working') {
+        diagnosis = active.claimed_by?.startsWith('manual:') ? 'awaiting_manual_reply'
+          : (Date.now() - Date.parse(active.heartbeat_at) < 120_000 ? 'runner_heartbeat_present' : 'runner_heartbeat_missing_or_stale');
+      } else if (active.status_reason?.startsWith('waiting:')) diagnosis = 'queue_dependency_or_scope';
+      else if (chain && active.status === 'ready') diagnosis = 'awaiting_chain_result';
+      return { event: 'timeout', ...detail, diagnosis, wait_ms: timeoutMs };
+    }
+    await sleep(Math.min(1000, remaining));
+  }
+}
+
 export async function main(argv, workerOptions = {}) {
   const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
   const [command, arg] = positionals;
@@ -234,6 +283,10 @@ export async function main(argv, workerOptions = {}) {
             ...(chain ? { chain: { root_id: chain.root_id, round: row.round, scope_held: chain.scope_held,
               verdict: chain.verdict, final_status: chain.final?.body.status ?? null } } : {}) } : replyView(row));
         }
+        return 0;
+      }
+      case 'wait': {
+        print(await waitForCompletion(store, arg, values.as, Number(values['timeout-ms'] ?? COMPLETION_WAIT_MS)));
         return 0;
       }
       case "receive": {

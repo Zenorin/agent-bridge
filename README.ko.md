@@ -5,7 +5,7 @@
 AI 코딩 도구끼리 일을 주고받게 해 주는 작은 로컬 작업함이에요.
 작업을 한 번 적고, **Claude Code**, **Codex**, **Antigravity**(Gemini) 중 누구에게 맡길지 고른 뒤, 결과를 한곳에서 받아요.
 
-> **상태: 초기 버전(0.3.0).** **Windows x64**에서만 확인했어요.
+> **상태: 초기 버전(0.4.0).** **Windows x64**에서만 확인했어요.
 >
 > agent-bridge는 개인이 만든 독립 프로젝트예요. Anthropic, OpenAI, Google과 관계가 없고 공식 도구가 아니에요.
 
@@ -27,7 +27,7 @@ AI 코딩 도구끼리 일을 주고받게 해 주는 작은 로컬 작업함이
 
 ## 설치 (Windows x64)
 
-1. [Releases](../../releases)에서 `agent-bridge-win-x64.zip`을 받아 아무 폴더에 풀어요. Node.js가 들어 있어서 따로 설치할 필요가 없어요.
+1. [Windows x64 ZIP 다운로드](https://github.com/Zenorin/agent-bridge/releases/latest/download/agent-bridge-win-x64.zip)에서 파일을 받아 원하는 폴더에 풀어요. Node.js가 들어 있어서 따로 설치할 필요가 없어요. 체크섬과 변경 사항은 [최신 릴리스](https://github.com/Zenorin/agent-bridge/releases/latest)에서 확인할 수 있어요.
 
    zip 안의 스크립트에는 코드 서명이 없어서, Windows가 "Windows의 PC 보호" 경고를 띄우거나 파일을 막을 수 있어요.
    압축을 풀기 전에 Release 페이지의 SHA-256 값과 같은지 확인한 뒤 차단을 풀어 주세요.

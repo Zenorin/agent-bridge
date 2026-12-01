@@ -5,7 +5,7 @@
 A small local task queue that lets AI coding tools hand work to each other.
 You write a task once, choose who should do it — **Claude Code**, **Codex** or **Antigravity** (Gemini) — and collect the result in the same place.
 
-> **Status: early release (0.3.0).** Tested on **Windows x64** only. Most CLI messages and the detailed docs are in Korean for now.
+> **Status: early release (0.4.0).** Tested on **Windows x64** only. Most CLI messages and the detailed docs are in Korean for now.
 >
 > agent-bridge is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI or Google.
 
@@ -27,7 +27,7 @@ The queue itself never calls a model. Model usage only happens when a runner exe
 
 ## Install (Windows x64)
 
-1. Download `agent-bridge-win-x64.zip` from the [Releases](../../releases) page and unzip it to any folder.
+1. [Download Windows x64 ZIP](https://github.com/Zenorin/agent-bridge/releases/latest/download/agent-bridge-win-x64.zip) and unzip it to any folder. The [latest release](https://github.com/Zenorin/agent-bridge/releases/latest) has the checksum and release notes.
    A Node.js runtime is bundled, so you do not need to install Node.
 
    The scripts in the zip are not code-signed, so Windows may show "Windows protected your PC" or block the files.
